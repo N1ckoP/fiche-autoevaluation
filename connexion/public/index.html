@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Connexion | Fiche d'autoévaluation</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <main>
+
+    <!-- ================================================================
+         ÉCRAN 1 — l'utilisateur n'est pas connecté
+         Affiché tant que Firebase ne reconnaît personne.
+         ================================================================ -->
+    <section id="ecran-connexion" class="carte connexion-carte" hidden>
+
+      <img class="avatar" src="photo.png" alt="" />
+
+      <p class="surtitre">Espace étudiant · Laboratoire 2</p>
+      <h1>Bienvenue</h1>
+      <p class="sous-titre">Connectez-vous pour accéder à votre fiche d'autoévaluation et faire le point sur votre session.</p>
+
+      <aside class="connexion-apercu" aria-labelledby="apercu-titre">
+        <h2 id="apercu-titre">Après la connexion</h2>
+        <ol>
+          <li>Complétez vos informations de cours.</li>
+          <li>Évaluez votre session et vos habitudes de travail.</li>
+          <li>Notez vos forces, vos défis et vos objectifs.</li>
+          <li>Enregistrez votre fiche; vous pourrez la modifier ou la supprimer.</li>
+        </ol>
+      </aside>
+
+      <p class="connexion-securite">Connectez-vous avec votre courriel ou votre compte Google.</p>
+
+      <label for="courriel">Courriel</label>
+      <input id="courriel" type="email" autocomplete="email"
+             placeholder="vous@exemple.com" />
+
+      <label for="motdepasse">Mot de passe</label>
+      <input id="motdepasse" type="password" autocomplete="current-password"
+             placeholder="Au moins 6 caractères" />
+
+      <button id="connexion" type="button">Se connecter</button>
+
+      <button id="connexion-google" type="button" class="secondaire">Se connecter avec Google</button>
+
+      <p id="message" class="message"></p>
+
+      <p class="bas-de-carte">
+        Pas encore de compte ?
+        <button id="inscription" type="button" class="lien">Créer un compte</button>
+      </p>
+    </section>
+
+
+    <!-- ================================================================
+         ÉCRAN 2 — l'utilisateur est connecté
+         Fiche d'autoévaluation minimale, enregistrée dans Firestore.
+         ================================================================ -->
+    <section id="ecran-accueil" class="carte fiche" hidden>
+
+      <header class="entete-fiche">
+        <div>
+          <p class="surtitre">Laboratoire 2 · Document confidentiel</p>
+          <h1>Fiche d'autoévaluation</h1>
+        </div>
+        <div class="connecte">
+          <span class="identite" id="identite"></span>
+          <button id="deconnexion" type="button" class="lien">Se déconnecter</button>
+        </div>
+      </header>
+
+      <p class="consigne">
+        Réponds honnêtement : cette fiche sert à faire le point sur ta session.
+        Tu peux la modifier ou l'effacer à tout moment.
+      </p>
+
+      <!-- Le name de chaque champ devient la clé du document Firestore. -->
+      <form id="fiche">
+
+        <fieldset class="section">
+          <legend><span class="numero">1</span> Identification</legend>
+          <!-- Le fichier va dans Supabase Storage; seul son URL (champ caché) va dans Firestore. -->
+          <img id="fiche-photo-apercu" class="avatar" src="photo.png" alt="Photo de profil" />
+          <label for="fiche-photo-fichier">Photo de profil</label>
+          <input id="fiche-photo-fichier" type="file" accept="image/*" />
+          <input id="fiche-photo" name="photo" type="hidden" />
+          <div class="grille-2">
+            <div>
+              <label for="fiche-nom">Nom complet</label>
+              <input id="fiche-nom" name="nom" type="text" required />
+            </div>
+            <div>
+              <label for="fiche-da">Numéro de DA</label>
+              <input id="fiche-da" name="da" type="text" inputmode="numeric" />
+            </div>
+            <div>
+              <label for="fiche-cours">Cours</label>
+              <input id="fiche-cours" name="cours" type="text" placeholder="Infonuagique" />
+            </div>
+            <div>
+              <label for="fiche-groupe">Groupe</label>
+              <input id="fiche-groupe" name="groupe" type="text" />
+            </div>
+            <div>
+              <label for="fiche-enseignant">Enseignant·e</label>
+              <input id="fiche-enseignant" name="enseignant" type="text" />
+            </div>
+            <div>
+              <label for="fiche-date">Date</label>
+              <input id="fiche-date" name="date" type="date" />
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="section">
+          <legend><span class="numero">2</span> Grille d'autoévaluation</legend>
+          <p class="aide">Pour chaque critère, coche le niveau qui te décrit le mieux.</p>
+          <div class="defilement">
+            <table class="grille">
+              <thead>
+                <tr>
+                  <th scope="col">Critère</th>
+                  <th scope="col">Insuffisant</th>
+                  <th scope="col">À améliorer</th>
+                  <th scope="col">Satisfaisant</th>
+                  <th scope="col">Excellent</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Assiduité et ponctualité</th>
+                  <td><input type="radio" name="assiduite" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="assiduite" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="assiduite" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="assiduite" value="4" aria-label="Excellent" /></td></tr>
+                <tr><th scope="row">Participation en classe</th>
+                  <td><input type="radio" name="participation" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="participation" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="participation" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="participation" value="4" aria-label="Excellent" /></td></tr>
+                <tr><th scope="row">Remise des travaux à temps</th>
+                  <td><input type="radio" name="remise" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="remise" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="remise" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="remise" value="4" aria-label="Excellent" /></td></tr>
+                <tr><th scope="row">Compréhension de la matière</th>
+                  <td><input type="radio" name="comprehension" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="comprehension" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="comprehension" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="comprehension" value="4" aria-label="Excellent" /></td></tr>
+                <tr><th scope="row">Autonomie</th>
+                  <td><input type="radio" name="autonomie" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="autonomie" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="autonomie" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="autonomie" value="4" aria-label="Excellent" /></td></tr>
+                <tr><th scope="row">Travail d'équipe</th>
+                  <td><input type="radio" name="equipe" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="equipe" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="equipe" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="equipe" value="4" aria-label="Excellent" /></td></tr>
+                <tr><th scope="row">Qualité du travail remis</th>
+                  <td><input type="radio" name="qualite" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="qualite" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="qualite" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="qualite" value="4" aria-label="Excellent" /></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </fieldset>
+
+        <fieldset class="section">
+          <legend><span class="numero">3</span> Bilan de la session</legend>
+
+          <p class="etiquette">Comment s'est passée ma session ?</p>
+          <div class="echelle">
+            <label><input type="radio" name="session" value="Très difficile" /> Très difficile</label>
+            <label><input type="radio" name="session" value="Difficile" /> Difficile</label>
+            <label><input type="radio" name="session" value="Correcte" /> Correcte</label>
+            <label><input type="radio" name="session" value="Bonne" /> Bonne</label>
+            <label><input type="radio" name="session" value="Excellente" /> Excellente</label>
+          </div>
+
+          <div class="grille-2">
+            <div>
+              <label for="fiche-heures">Heures d'étude par semaine</label>
+              <input id="fiche-heures" name="heures" type="number" min="0" max="80" />
+            </div>
+            <div>
+              <label for="fiche-note">Note que je m'attribue (/100)</label>
+              <input id="fiche-note" name="note" type="number" min="0" max="100" />
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="section">
+          <legend><span class="numero">4</span> Réflexion</legend>
+
+          <label for="fiche-force">Une force dont je suis fier·ère</label>
+          <textarea id="fiche-force" name="force" rows="3"></textarea>
+
+          <label for="fiche-defi">Un défi sur lequel je veux travailler</label>
+          <textarea id="fiche-defi" name="defi" rows="3"></textarea>
+
+          <label for="fiche-moyens">Les moyens que je vais prendre pour m'améliorer</label>
+          <textarea id="fiche-moyens" name="moyens" rows="3"></textarea>
+
+          <label for="fiche-commentaire">Commentaire à l'enseignant·e (facultatif)</label>
+          <textarea id="fiche-commentaire" name="commentaire" rows="2"></textarea>
+        </fieldset>
+
+        <fieldset class="section">
+          <legend><span class="numero">5</span> Engagement</legend>
+          <label class="case">
+            <input type="checkbox" name="atteste" required />
+            J'atteste que mes réponses reflètent honnêtement mon travail.
+          </label>
+          <label for="fiche-signature">Signature (nom tapé)</label>
+          <input id="fiche-signature" name="signature" type="text" required />
+        </fieldset>
+
+        <div class="actions">
+          <button id="fiche-supprimer" type="button" class="secondaire">Supprimer ma fiche</button>
+          <button id="fiche-enregistrer" type="submit">Enregistrer ma fiche</button>
+        </div>
+
+        <p id="fiche-message" class="message"></p>
+      </form>
+    </section>
+
+
+    <!-- Affiché pendant la seconde où Firebase vérifie la session. -->
+    <section id="ecran-attente" class="carte attente">
+      <p>Vérification de la session…</p>
+    </section>
+
+  </main>
+
+  <footer>
+    Firebase Authentication · Cours d'infonuagique
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+rules_version='2'
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Chaque élève ne peut lire/écrire que sa propre fiche,
+    // identifiée par son uid Firebase Auth.
+    match /fiches/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
