@@ -4,10 +4,23 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Connexion | Fiche d'autoévaluation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" />
   <link rel="stylesheet" href="style.css" />
 </head>
 
 <body>
+
+  <!-- Bannière : messages FCM reçus pendant que la page est ouverte. -->
+  <div id="banniere" class="banniere" role="status" hidden>
+    <span class="banniere-icone" aria-hidden="true">🔔</span>
+    <div>
+      <strong id="banniere-titre"></strong>
+      <p id="banniere-texte"></p>
+    </div>
+    <button id="banniere-fermer" type="button" class="banniere-fermer" aria-label="Fermer">×</button>
+  </div>
 
   <main>
 
@@ -19,15 +32,15 @@
 
       <img class="avatar" src="photo.png" alt="" />
 
-      <p class="surtitre">Espace étudiant · Laboratoire 2</p>
+      <p class="surtitre">Espace étudiant · Projet infonuagique</p>
       <h1>Bienvenue</h1>
       <p class="sous-titre">Connectez-vous pour accéder à votre fiche d'autoévaluation et faire le point sur votre session.</p>
 
       <aside class="connexion-apercu" aria-labelledby="apercu-titre">
         <h2 id="apercu-titre">Après la connexion</h2>
         <ol>
-          <li>Complétez vos informations de cours.</li>
-          <li>Évaluez votre session et vos habitudes de travail.</li>
+          <li>Complétez votre profil et ajoutez vos cours.</li>
+          <li>Évaluez chaque cours : assiduité, compétences, habitudes de travail.</li>
           <li>Notez vos forces, vos défis et vos objectifs.</li>
           <li>Enregistrez votre fiche; vous pourrez la modifier ou la supprimer.</li>
         </ol>
@@ -64,7 +77,7 @@
 
       <header class="entete-fiche">
         <div>
-          <p class="surtitre">Laboratoire 2 · Document confidentiel</p>
+          <p class="surtitre">Projet infonuagique · Document confidentiel</p>
           <h1>Fiche d'autoévaluation</h1>
         </div>
         <div class="connecte">
@@ -78,11 +91,24 @@
         Tu peux la modifier ou l'effacer à tout moment.
       </p>
 
+      <!-- Disparaît une fois les notifications activées. -->
+      <div id="notif-invitation" class="invitation-notif">
+        <span aria-hidden="true">🔔</span>
+        <p>Reçois les annonces de l'enseignant·e, même quand la page est fermée.</p>
+        <button id="notif-activer" type="button">Activer</button>
+      </div>
+
+      <div class="progression">
+        <progress id="fiche-progression" max="100" value="0"></progress>
+        <span id="fiche-pourcentage">0 % rempli</span>
+        <span id="fiche-maj" class="maj"></span>
+      </div>
+
       <!-- Le name de chaque champ devient la clé du document Firestore. -->
       <form id="fiche">
 
         <fieldset class="section">
-          <legend><span class="numero">1</span> Identification</legend>
+          <legend><span class="numero">1</span> Profil</legend>
           <!-- Le fichier va dans Supabase Storage; seul son URL (champ caché) va dans Firestore. -->
           <img id="fiche-photo-apercu" class="avatar" src="photo.png" alt="Photo de profil" />
           <label for="fiche-photo-fichier">Photo de profil</label>
@@ -98,8 +124,41 @@
               <input id="fiche-da" name="da" type="text" inputmode="numeric" />
             </div>
             <div>
-              <label for="fiche-cours">Cours</label>
-              <input id="fiche-cours" name="cours" type="text" placeholder="Infonuagique" />
+              <label for="fiche-programme">Programme d'études</label>
+              <input id="fiche-programme" name="programme" type="text" placeholder="Techniques de l'informatique" />
+            </div>
+            <div>
+              <label for="fiche-trimestre">Session</label>
+              <select id="fiche-trimestre" name="trimestre">
+                <option value="">— Choisir —</option>
+                <option>Automne 2026</option>
+                <option>Hiver 2027</option>
+                <option>Été 2027</option>
+              </select>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Un onglet par cours; la zone ci-dessous montre l'évaluation du cours choisi. -->
+        <div class="barre-cours">
+          <div id="onglets-cours" class="onglets" aria-label="Mes cours"></div>
+          <div class="ajout-cours">
+            <input id="nouveau-cours" type="text" placeholder="Nom du cours (ex. : Infonuagique)" aria-label="Nom du nouveau cours" />
+            <button id="ajouter-cours" type="button" class="secondaire">Ajouter un cours</button>
+          </div>
+        </div>
+
+        <p id="aucun-cours" class="vide">Ajoute un premier cours pour commencer son évaluation.</p>
+
+        <!-- disabled : les champs d'une zone masquée ne bloquent pas l'envoi (required). -->
+        <fieldset id="zone-cours" class="zone-cours" disabled hidden>
+
+        <fieldset class="section">
+          <legend><span class="numero">2</span> Cours</legend>
+          <div class="grille-2">
+            <div>
+              <label for="fiche-cours">Nom du cours</label>
+              <input id="fiche-cours" name="cours" type="text" required />
             </div>
             <div>
               <label for="fiche-groupe">Groupe</label>
@@ -117,7 +176,7 @@
         </fieldset>
 
         <fieldset class="section">
-          <legend><span class="numero">2</span> Grille d'autoévaluation</legend>
+          <legend><span class="numero">3</span> Grille d'autoévaluation</legend>
           <p class="aide">Pour chaque critère, coche le niveau qui te décrit le mieux.</p>
           <div class="defilement">
             <table class="grille">
@@ -166,13 +225,85 @@
                   <td><input type="radio" name="qualite" value="2" aria-label="À améliorer" /></td>
                   <td><input type="radio" name="qualite" value="3" aria-label="Satisfaisant" /></td>
                   <td><input type="radio" name="qualite" value="4" aria-label="Excellent" /></td></tr>
+                <tr><th scope="row">Organisation et gestion du temps</th>
+                  <td><input type="radio" name="organisation" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="organisation" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="organisation" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="organisation" value="4" aria-label="Excellent" /></td></tr>
+                <tr><th scope="row">Respect des consignes</th>
+                  <td><input type="radio" name="consignes" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="consignes" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="consignes" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="consignes" value="4" aria-label="Excellent" /></td></tr>
+                <tr><th scope="row">Communication (écrite et orale)</th>
+                  <td><input type="radio" name="communication" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="communication" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="communication" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="communication" value="4" aria-label="Excellent" /></td></tr>
+                <tr><th scope="row">Demander de l'aide au besoin</th>
+                  <td><input type="radio" name="aide" value="1" aria-label="Insuffisant" /></td>
+                  <td><input type="radio" name="aide" value="2" aria-label="À améliorer" /></td>
+                  <td><input type="radio" name="aide" value="3" aria-label="Satisfaisant" /></td>
+                  <td><input type="radio" name="aide" value="4" aria-label="Excellent" /></td></tr>
               </tbody>
             </table>
           </div>
+          <p class="moyenne">Moyenne : <output>—</output></p>
         </fieldset>
 
         <fieldset class="section">
-          <legend><span class="numero">3</span> Bilan de la session</legend>
+          <legend><span class="numero">4</span> Compétences du cours</legend>
+          <p class="aide">Où en es-tu avec chaque technologie vue en infonuagique ? (Laisse vide si le cours ne s'y prête pas.)</p>
+          <div class="defilement">
+            <table class="grille">
+              <thead>
+                <tr>
+                  <th scope="col">Compétence</th>
+                  <th scope="col">Pas acquise</th>
+                  <th scope="col">En cours</th>
+                  <th scope="col">Acquise</th>
+                  <th scope="col">Maîtrisée</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Authentification (Firebase Auth)</th>
+                  <td><input type="radio" name="c_auth" value="1" aria-label="Pas acquise" /></td>
+                  <td><input type="radio" name="c_auth" value="2" aria-label="En cours" /></td>
+                  <td><input type="radio" name="c_auth" value="3" aria-label="Acquise" /></td>
+                  <td><input type="radio" name="c_auth" value="4" aria-label="Maîtrisée" /></td></tr>
+                <tr><th scope="row">Base de données Firestore</th>
+                  <td><input type="radio" name="c_firestore" value="1" aria-label="Pas acquise" /></td>
+                  <td><input type="radio" name="c_firestore" value="2" aria-label="En cours" /></td>
+                  <td><input type="radio" name="c_firestore" value="3" aria-label="Acquise" /></td>
+                  <td><input type="radio" name="c_firestore" value="4" aria-label="Maîtrisée" /></td></tr>
+                <tr><th scope="row">Règles de sécurité</th>
+                  <td><input type="radio" name="c_regles" value="1" aria-label="Pas acquise" /></td>
+                  <td><input type="radio" name="c_regles" value="2" aria-label="En cours" /></td>
+                  <td><input type="radio" name="c_regles" value="3" aria-label="Acquise" /></td>
+                  <td><input type="radio" name="c_regles" value="4" aria-label="Maîtrisée" /></td></tr>
+                <tr><th scope="row">Stockage de fichiers (Supabase Storage)</th>
+                  <td><input type="radio" name="c_stockage" value="1" aria-label="Pas acquise" /></td>
+                  <td><input type="radio" name="c_stockage" value="2" aria-label="En cours" /></td>
+                  <td><input type="radio" name="c_stockage" value="3" aria-label="Acquise" /></td>
+                  <td><input type="radio" name="c_stockage" value="4" aria-label="Maîtrisée" /></td></tr>
+                <tr><th scope="row">Hébergement et déploiement (Hosting)</th>
+                  <td><input type="radio" name="c_hosting" value="1" aria-label="Pas acquise" /></td>
+                  <td><input type="radio" name="c_hosting" value="2" aria-label="En cours" /></td>
+                  <td><input type="radio" name="c_hosting" value="3" aria-label="Acquise" /></td>
+                  <td><input type="radio" name="c_hosting" value="4" aria-label="Maîtrisée" /></td></tr>
+                <tr><th scope="row">Git et travail en équipe</th>
+                  <td><input type="radio" name="c_git" value="1" aria-label="Pas acquise" /></td>
+                  <td><input type="radio" name="c_git" value="2" aria-label="En cours" /></td>
+                  <td><input type="radio" name="c_git" value="3" aria-label="Acquise" /></td>
+                  <td><input type="radio" name="c_git" value="4" aria-label="Maîtrisée" /></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="moyenne">Moyenne : <output>—</output></p>
+        </fieldset>
+
+        <fieldset class="section">
+          <legend><span class="numero">5</span> Bilan de la session</legend>
 
           <p class="etiquette">Comment s'est passée ma session ?</p>
           <div class="echelle">
@@ -192,11 +323,72 @@
               <label for="fiche-note">Note que je m'attribue (/100)</label>
               <input id="fiche-note" name="note" type="number" min="0" max="100" />
             </div>
+            <div>
+              <label for="fiche-absences">Nombre d'absences</label>
+              <input id="fiche-absences" name="absences" type="number" min="0" max="60" />
+            </div>
+            <div>
+              <label for="fiche-emploi">Heures de travail rémunéré par semaine</label>
+              <input id="fiche-emploi" name="emploi" type="number" min="0" max="60" />
+            </div>
+          </div>
+
+          <p class="etiquette">Ma charge de travail cette session</p>
+          <div class="echelle">
+            <label><input type="radio" name="charge" value="Légère" /> Légère</label>
+            <label><input type="radio" name="charge" value="Raisonnable" /> Raisonnable</label>
+            <label><input type="radio" name="charge" value="Lourde" /> Lourde</label>
+            <label><input type="radio" name="charge" value="Trop lourde" /> Trop lourde</label>
+          </div>
+
+          <label for="fiche-motivation">Ma motivation : <output id="sortie-motivation">5</output> / 10</label>
+          <input id="fiche-motivation" name="motivation" type="range" min="1" max="10" value="5" />
+
+          <label for="fiche-stress">Mon niveau de stress : <output id="sortie-stress">5</output> / 10</label>
+          <input id="fiche-stress" name="stress" type="range" min="1" max="10" value="5" />
+        </fieldset>
+
+        <fieldset class="section">
+          <legend><span class="numero">6</span> Méthodes de travail</legend>
+          <div class="grille-2">
+            <div>
+              <label for="fiche-etude">J'étudie surtout…</label>
+              <select id="fiche-etude" name="etude">
+                <option value="">— Choisir —</option>
+                <option>Régulièrement, chaque semaine</option>
+                <option>Quelques jours avant les évaluations</option>
+                <option>À la dernière minute</option>
+              </select>
+            </div>
+            <div>
+              <label for="fiche-blocage">Quand je bloque, je…</label>
+              <select id="fiche-blocage" name="blocage">
+                <option value="">— Choisir —</option>
+                <option>Cherche seul·e (documentation, Web)</option>
+                <option>Demande à un·e collègue</option>
+                <option>Demande à l'enseignant·e</option>
+                <option>Laisse tomber</option>
+              </select>
+            </div>
+            <div>
+              <label for="fiche-lieu">Mon lieu d'étude principal</label>
+              <select id="fiche-lieu" name="lieu">
+                <option value="">— Choisir —</option>
+                <option>À la maison</option>
+                <option>À la bibliothèque</option>
+                <option>Au laboratoire du cégep</option>
+                <option>Ailleurs</option>
+              </select>
+            </div>
+            <div>
+              <label for="fiche-outils">Outils d'organisation utilisés</label>
+              <input id="fiche-outils" name="outils" type="text" placeholder="Agenda, Trello, Notion…" />
+            </div>
           </div>
         </fieldset>
 
         <fieldset class="section">
-          <legend><span class="numero">4</span> Réflexion</legend>
+          <legend><span class="numero">7</span> Réflexion</legend>
 
           <label for="fiche-force">Une force dont je suis fier·ère</label>
           <textarea id="fiche-force" name="force" rows="3"></textarea>
@@ -207,12 +399,22 @@
           <label for="fiche-moyens">Les moyens que je vais prendre pour m'améliorer</label>
           <textarea id="fiche-moyens" name="moyens" rows="3"></textarea>
 
+          <label for="fiche-appris">Ce que j'ai appris de plus important</label>
+          <textarea id="fiche-appris" name="appris" rows="3"></textarea>
+
+          <label for="fiche-autrement">Ce que je ferais autrement si je recommençais</label>
+          <textarea id="fiche-autrement" name="autrement" rows="3"></textarea>
+
+          <label for="fiche-objectif">Mon objectif concret pour la prochaine session</label>
+          <textarea id="fiche-objectif" name="objectif" rows="2"
+                    placeholder="Ex. : remettre tous mes travaux à temps, viser 80 % en programmation"></textarea>
+
           <label for="fiche-commentaire">Commentaire à l'enseignant·e (facultatif)</label>
           <textarea id="fiche-commentaire" name="commentaire" rows="2"></textarea>
         </fieldset>
 
         <fieldset class="section">
-          <legend><span class="numero">5</span> Engagement</legend>
+          <legend><span class="numero">8</span> Engagement</legend>
           <label class="case">
             <input type="checkbox" name="atteste" required />
             J'atteste que mes réponses reflètent honnêtement mon travail.
@@ -221,8 +423,11 @@
           <input id="fiche-signature" name="signature" type="text" required />
         </fieldset>
 
+        </fieldset>
+
         <div class="actions">
           <button id="fiche-supprimer" type="button" class="secondaire">Supprimer ma fiche</button>
+          <button id="cours-retirer" type="button" class="secondaire" hidden>Retirer ce cours</button>
           <button id="fiche-enregistrer" type="submit">Enregistrer ma fiche</button>
         </div>
 

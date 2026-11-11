@@ -13,7 +13,7 @@
    onAuthStateChanged plutôt que auth.currentUser.
    ========================================================================== */
 
-import init, { configurationManquante, supabase } from "./common/init.js";
+import init, { configurationManquante, supabase, vapidKey } from "./common/init.js";
 
 import {
  signInWithEmailAndPassword,
@@ -30,6 +30,12 @@ import {
  setDoc,
  deleteDoc
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+import {
+ getMessaging,
+ getToken,
+ onMessage
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js";
 
 
 /* -------------------------------------------------------------------------
@@ -54,6 +60,21 @@ const ficheMessage   = document.getElementById("fiche-message");
 const boutonFicheSupprimer   = document.getElementById("fiche-supprimer");
 const fichierPhoto   = document.getElementById("fiche-photo-fichier");
 const apercuPhoto    = document.getElementById("fiche-photo-apercu");
+const progression    = document.getElementById("fiche-progression");
+const pourcentage    = document.getElementById("fiche-pourcentage");
+const miseAJour      = document.getElementById("fiche-maj");
+const onglets        = document.getElementById("onglets-cours");
+const nouveauCours   = document.getElementById("nouveau-cours");
+const zoneCours      = document.getElementById("zone-cours");
+const aucunCours     = document.getElementById("aucun-cours");
+const boutonAjouterCours = document.getElementById("ajouter-cours");
+const boutonRetirerCours = document.getElementById("cours-retirer");
+
+const boutonNotifications = document.getElementById("notif-activer");
+const invitationNotif     = document.getElementById("notif-invitation");
+const banniere            = document.getElementById("banniere");
+const banniereTitre       = document.getElementById("banniere-titre");
+const banniereTexte       = document.getElementById("banniere-texte");
 
 
 /* -------------------------------------------------------------------------
@@ -214,36 +235,138 @@ function demarrer() {
 
 
   /* -----------------------------------------------------------------------
-     FICHE D'AUTOÉVALUATION — une fiche par utilisateur, indexée sur son uid.
+     FICHE D'AUTOÉVALUATION — un document par élève, indexé sur son uid :
+
+       { photo, nom, da, programme, trimestre,          ← profil, partagé
+         evaluations: { <idCours>: { cours, groupe, assiduite, … } },
+         misAJour }
+
+     La fiche vit en mémoire (donnees); le formulaire n'affiche que le
+     profil et le cours choisi. Changer d'onglet ne perd rien : capturer()
+     range le formulaire en mémoire avant chaque changement.
   ----------------------------------------------------------------------- */
+  const PROFIL = ["photo", "nom", "da", "programme", "trimestre"];
+  let donnees = { evaluations: {} };
+  let coursActuel = null;
+
   function referenceFiche(uid) {
     return doc(db, "fiches", uid);
   }
 
   function chargerFiche(uid) {
     viderFiche();
+    ficheMessage.textContent = "";
     getDoc(referenceFiche(uid)).then((instantane) => {
       if (!instantane.exists()) return;
-      // Chaque clé du document remplit le champ du même name.
-      // Pour un groupe de boutons radio, .value coche le bon bouton.
-      for (const [cle, valeur] of Object.entries(instantane.data())) {
-        const champ = fiche.elements[cle];
-        if (!champ) continue;
-        if (champ.type === "checkbox") champ.checked = Boolean(valeur);
-        else champ.value = valeur;
-      }
-      apercuPhoto.src = fiche.elements.photo.value || "photo.png";
+      donnees = migrer(instantane.data());
+      coursActuel = Object.keys(donnees.evaluations)[0] ?? null;
+      afficherCours();
+      afficherMiseAJour(donnees.misAJour);
     });
   }
 
   function viderFiche() {
+    donnees = { evaluations: {} };
+    coursActuel = null;
+    afficherCours();
+    afficherMiseAJour();
+  }
+
+  // Ancien format (une seule fiche, tout à plat) : ses réponses deviennent le premier cours.
+  function migrer(ancien) {
+    if (ancien.evaluations) return ancien;
+    const nouvelle = { evaluations: {}, misAJour: ancien.misAJour };
+    const evaluation = {};
+    for (const [cle, valeur] of Object.entries(ancien)) {
+      if (PROFIL.includes(cle)) nouvelle[cle] = valeur;
+      else if (cle !== "misAJour") evaluation[cle] = valeur;
+    }
+    if (Object.keys(evaluation).length) nouvelle.evaluations[crypto.randomUUID()] = evaluation;
+    return nouvelle;
+  }
+
+  // Formulaire → mémoire. Les champs de la zone désactivée (aucun cours) sont absents de FormData.
+  function capturer() {
+    const evaluation = {};
+    for (const [cle, valeur] of new FormData(fiche)) {
+      if (PROFIL.includes(cle)) donnees[cle] = valeur.trim();
+      else evaluation[cle] = valeur.trim();
+    }
+    if (coursActuel) donnees.evaluations[coursActuel] = evaluation;
+  }
+
+  // Mémoire → formulaire : le profil + l'évaluation du cours choisi.
+  function afficherCours() {
     fiche.reset();
     // reset() ne vide pas les champs cachés : sans ça, le prochain
     // utilisateur verrait la photo du précédent.
     fiche.elements.photo.value = "";
-    apercuPhoto.src = "photo.png";
-    ficheMessage.textContent = "";
+    const { evaluations, ...profil } = donnees;
+    // Chaque clé remplit le champ du même name; pour un groupe radio, .value coche le bon bouton.
+    for (const [cle, valeur] of Object.entries({ ...profil, ...evaluations[coursActuel] })) {
+      const champ = fiche.elements[cle];
+      if (!champ) continue;
+      if (champ.type === "checkbox") champ.checked = Boolean(valeur);
+      else champ.value = valeur;
+    }
+    apercuPhoto.src = fiche.elements.photo.value || "photo.png";
+
+    zoneCours.hidden = zoneCours.disabled = !coursActuel;
+    boutonRetirerCours.hidden = !coursActuel;
+    aucunCours.hidden = Boolean(coursActuel);
+
+    onglets.replaceChildren(...Object.entries(evaluations).map(([id, evaluation]) => {
+      const onglet = document.createElement("button");
+      onglet.type = "button";
+      onglet.className = "onglet";
+      onglet.textContent = evaluation.cours || "Sans titre";
+      onglet.setAttribute("aria-pressed", id === coursActuel);
+      onglet.addEventListener("click", () => {
+        capturer();
+        coursActuel = id;
+        afficherCours();
+      });
+      return onglet;
+    }));
+    rafraichir();
   }
+
+  function ajouterCours() {
+    const nom = nouveauCours.value.trim();
+    if (!nom) return nouveauCours.focus();
+    capturer();
+    coursActuel = crypto.randomUUID();
+    donnees.evaluations[coursActuel] = { cours: nom };
+    nouveauCours.value = "";
+    afficherCours();
+    ficheMessage.textContent = "Cours ajouté. Pense à enregistrer.";
+  }
+
+  boutonAjouterCours.addEventListener("click", ajouterCours);
+  // Entrée dans ce champ enverrait le formulaire : on ajoute le cours à la place.
+  nouveauCours.addEventListener("keydown", (evenement) => {
+    if (evenement.key !== "Enter") return;
+    evenement.preventDefault();
+    ajouterCours();
+  });
+
+  boutonRetirerCours.addEventListener("click", () => {
+    if (!confirm("Retirer ce cours et son évaluation ?")) return;
+    capturer();
+    delete donnees.evaluations[coursActuel];
+    coursActuel = Object.keys(donnees.evaluations)[0] ?? null;
+    afficherCours();
+    enregistrer("Cours retiré.");
+  });
+
+  // Les changements faits par l'élève; ceux faits par le code appellent rafraichir() eux-mêmes.
+  fiche.addEventListener("input", (evenement) => {
+    // Renommer le cours renomme son onglet.
+    if (evenement.target.name === "cours") {
+      onglets.querySelector('[aria-pressed="true"]').textContent = evenement.target.value || "Sans titre";
+    }
+    rafraichir();
+  });
 
   /* -----------------------------------------------------------------------
      PHOTO DE PROFIL — le fichier va dans Supabase Storage (bucket « photos »),
@@ -269,6 +392,7 @@ function demarrer() {
 
     fiche.elements.photo.value = url;
     apercuPhoto.src = url;
+    donnees.photo = url;
     await setDoc(referenceFiche(chemin), { photo: url }, { merge: true });
     ficheMessage.textContent = "Photo enregistrée.";
   });
@@ -276,17 +400,23 @@ function demarrer() {
   // "submit" plutôt que "click" : le navigateur vérifie d'abord les champs required.
   fiche.addEventListener("submit", (evenement) => {
     evenement.preventDefault();
+    capturer();
+    enregistrer("Fiche enregistrée.");
+  });
 
-    const donnees = Object.fromEntries(new FormData(fiche));
-    for (const cle in donnees) donnees[cle] = donnees[cle].trim();
-
+  // Écrit toute la fiche (profil + tous les cours) d'un coup.
+  function enregistrer(texte) {
+    donnees.misAJour = new Date().toISOString();
     setDoc(referenceFiche(auth.currentUser.uid), donnees)
-      .then(() => { ficheMessage.textContent = "Fiche enregistrée."; })
+      .then(() => {
+        ficheMessage.textContent = texte;
+        afficherMiseAJour(donnees.misAJour);
+      })
       .catch((erreur) => {
         console.error(erreur);
         ficheMessage.textContent = "Erreur lors de l'enregistrement.";
       });
-  });
+  }
 
   boutonFicheSupprimer.addEventListener("click", () => {
     supabase.storage.from("photos").remove([auth.currentUser.uid]);
@@ -296,6 +426,66 @@ function demarrer() {
         ficheMessage.textContent = "Fiche supprimée.";
       })
       .catch((erreur) => console.error(erreur));
+  });
+
+
+  /* -----------------------------------------------------------------------
+     NOTIFICATIONS (Firebase Cloud Messaging)
+
+     Page ouverte         → onMessage() affiche le message dans la bannière.
+     Page en arrière-plan → firebase-messaging-sw.js affiche une notification
+                            système.
+     L'émetteur est la console Firebase (Messaging) : aucune clé serveur ne
+     doit se trouver dans le code client. Le jeton reste visible dans la
+     console (F12) pour les messages de test.
+  ----------------------------------------------------------------------- */
+  // getMessaging() lève une erreur si le navigateur ne supporte pas FCM :
+  // on masque alors simplement l'invitation, sans bloquer le reste de la page.
+  let messaging = null;
+  try {
+    messaging = getMessaging();
+    // Écouteur posé une seule fois, dès le chargement : si la page est visible,
+    // FCM lui livre le message; sans écouteur, le message serait perdu.
+    onMessage(messaging, (charge) => {
+      console.log("Message FCM (page ouverte) :", charge);
+      afficherBanniere(charge.notification?.title ?? "Nouveau message", charge.notification?.body ?? "");
+    });
+  } catch (erreur) {
+    console.error(erreur);
+    invitationNotif.hidden = true;
+  }
+
+  async function activerNotifications() {
+    try {
+      // Le service worker doit être à la racine du site pour couvrir toute la page.
+      await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+      // register() rend la main avant que le service worker soit actif; sans
+      // attendre « ready », getToken échoue à la première visite
+      // (« Subscription failed - no active Service Worker »).
+      const enregistrement = await navigator.serviceWorker.ready;
+      const jeton = await getToken(messaging, { vapidKey, serviceWorkerRegistration: enregistrement });
+      console.log("Jeton FCM :", jeton);
+      invitationNotif.hidden = true;
+    } catch (erreur) {
+      console.error(erreur);
+      afficherBanniere("Notifications indisponibles", erreur.message);
+    }
+  }
+
+  boutonNotifications.addEventListener("click", async () => {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      afficherBanniere("Notifications refusées", "Autorise-les dans les paramètres du navigateur pour les recevoir.");
+      return;
+    }
+    activerNotifications();
+  });
+
+  // Permission déjà donnée lors d'une visite précédente : on réactive en silence.
+  if (messaging && Notification.permission === "granted") activerNotifications();
+
+  document.getElementById("banniere-fermer").addEventListener("click", () => {
+    banniere.hidden = true;
   });
 }
 
@@ -309,6 +499,50 @@ function champsRemplis() {
     return false;
   }
   return true;
+}
+
+/* -------------------------------------------------------------------------
+   Affichage calculé de la fiche : moyennes des grilles, valeur des
+   curseurs et pourcentage rempli. Rien de tout ça n'est enregistré.
+------------------------------------------------------------------------- */
+function rafraichir() {
+  for (const section of fiche.querySelectorAll(".section:has(.grille)")) {
+    const notes = [...section.querySelectorAll("input:checked")].map((b) => Number(b.value));
+    section.querySelector(".moyenne output").textContent = notes.length
+      ? (notes.reduce((a, b) => a + b) / notes.length).toFixed(1) + " / 4"
+      : "—";
+  }
+
+  for (const curseur of fiche.querySelectorAll('input[type="range"]')) {
+    curseur.labels[0].querySelector("output").textContent = curseur.value;
+  }
+
+  // Un curseur a toujours une valeur : on ne le compte pas.
+  const noms = new Set([...fiche.elements]
+    .filter((c) => c.name && c.type !== "hidden" && c.type !== "range" && !c.matches(":disabled"))
+    .map((c) => c.name));
+  // Pour un groupe radio, fiche.elements[nom].value vaut "" si rien n'est coché.
+  const remplis = [...noms].filter((nom) => {
+    const champ = fiche.elements[nom];
+    return champ.type === "checkbox" ? champ.checked : champ.value.trim() !== "";
+  }).length;
+  const pct = Math.round(100 * remplis / noms.size);
+  progression.value = pct;
+  pourcentage.textContent = pct + " % rempli";
+}
+
+function afficherMiseAJour(iso) {
+  miseAJour.textContent = iso
+    ? "Dernière mise à jour : " + new Date(iso).toLocaleString("fr-CA", { dateStyle: "long", timeStyle: "short" })
+    : "";
+}
+
+// Reste affichée jusqu'à ce que l'élève la ferme : un message arrivé
+// pendant qu'il regarde ailleurs n'est pas perdu.
+function afficherBanniere(titre, texte) {
+  banniereTitre.textContent = titre;
+  banniereTexte.textContent = texte;
+  banniere.hidden = false;
 }
 
 function afficherMessage(texte, type) {

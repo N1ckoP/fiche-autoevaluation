@@ -50,6 +50,11 @@ const firebaseConfig = {
 
 
 
+// Clé publique Web Push (Paramètres du projet → Cloud Messaging → Certificats Web Push).
+// Publique par nature : elle peut être dans le code client.
+export const vapidKey =
+  "BOFMVafvUDVC7vwfMzwWfu6zoZ5pr7grhXm4wqugebXXQAGlkkvadX4vfNK6p6ddKgd4FZwEkR8Vm77RumdHrnI";
+
 export default function init() {
   const app  = initializeApp(firebaseConfig);
   const auth = getAuth();
